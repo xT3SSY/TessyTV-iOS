@@ -5,6 +5,7 @@ import AVFoundation
 struct TessyTVApp: App {
     @StateObject private var store = CatalogStore()
     @StateObject private var downloader = DownloadService()
+    @StateObject private var epg = EPGService()
 
     init() {
         configureAudioSession()
@@ -15,6 +16,7 @@ struct TessyTVApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(downloader)
+                .environmentObject(epg)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     configureAudioSession()

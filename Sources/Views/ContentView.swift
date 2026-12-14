@@ -526,6 +526,7 @@ struct LiquidGlassFullscreenHUD: View {
 struct ContentView: View {
     @EnvironmentObject var store: CatalogStore
     @EnvironmentObject var downloader: DownloadService
+    @EnvironmentObject var epg: EPGService
     @StateObject private var playerCtrl = HybridPlayerController()
 
     @State private var selectedTab: AppTab = .home
@@ -886,6 +887,12 @@ struct ContentView: View {
         }
     }
 
+    private func epgTime(_ ts: TimeInterval) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: ts))
+    }
+
     private func channelRow(_ item: MediaItem) -> some View {
         HStack(spacing: 8) {
             Button {
@@ -894,10 +901,19 @@ struct ContentView: View {
                 store.statusText = "Riproduzione: \(item.title)"
             } label: {
                 HStack {
-                    Text(item.title)
-                        .font(.subheadline)
-                        .foregroundColor(currentItem?.id == item.id ? Color(red: 0.96, green: 0.65, blue: 0.25) : .white.opacity(0.9))
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title)
+                            .font(.subheadline)
+                            .foregroundColor(currentItem?.id == item.id ? Color(red: 0.96, green: 0.65, blue: 0.25) : .white.opacity(0.9))
+                            .lineLimit(1)
+                        // EPG: programma in onda sui canali Live
+                        if item.kind == .live, let onAir = epg.nowPlaying(for: item.title) {
+                            Text("▶ \(onAir.title)")
+                                .font(.caption2.italic())
+                                .foregroundColor(.white.opacity(0.5))
+                                .lineLimit(1)
+                        }
+                    }
                     Spacer()
                 }
                 .padding(.vertical, 6)
@@ -924,6 +940,17 @@ struct ContentView: View {
                 .fill(currentItem?.id == item.id ? Color.white.opacity(0.14) : Color.clear)
         )
         .contextMenu {
+            // EPG: dettagli in onda / a seguire (pressione prolungata)
+            if item.kind == .live {
+                let epgInfo = epg.nowNext(for: item.title)
+                if let onAir = epgInfo.now {
+                    Text("In onda: \(onAir.title) (\(epgTime(onAir.start)) - \(epgTime(onAir.stop)))")
+                    if let next = epgInfo.next {
+                        Text("A seguire: \(next.title) (\(epgTime(next.start)))")
+                    }
+                    Divider()
+                }
+            }
             Button("Sposta in Channels (Live)") { store.moveItem(item, to: .live) }
             Button("Sposta in Movies (Film)") { store.moveItem(item, to: .vod) }
             Button("Sposta in Series (Serie)") { store.moveItem(item, to: .series) }
