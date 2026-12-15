@@ -1133,8 +1133,11 @@ struct SettingsTabView: View {
                 }
                 .padding(14)
                 .liquidGlassSurface(cornerRadius: 15)
+
+                UpdatesSection()
             }
             .padding(.horizontal, 14)
+            .padding(.bottom, 90)
         }
         .scrollDismissesKeyboard(.interactively)
     }

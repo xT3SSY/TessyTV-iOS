@@ -1,15 +1,37 @@
 ﻿name: Build TessyTV iOS IPA
 
+# Ogni push su main: compila l'IPA con un numero di versione nuovo
+# (MARKETING_VERSION di project.yml + numero di esecuzione, es. 1.2.24),
+# la pubblica in una Release e aggiorna la sorgente AltStore/SideStore
+# (altstore/source.json), così l'app si aggiorna da AltStore/SideStore.
+
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'altstore/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+
+      - name: Versione
+        id: ver
+        run: |
+          BASE=$(grep 'MARKETING_VERSION' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=${BASE}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Versione: ${BASE}.${GITHUB_RUN_NUMBER} (build ${GITHUB_RUN_NUMBER})"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -30,6 +52,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="${{ steps.ver.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
             BUILD_DIR=build clean build
 
           rm -rf build/Release-iphoneos/TessyTV.app/_CodeSignature
@@ -38,11 +62,44 @@ jobs:
           cp -r build/Release-iphoneos/TessyTV.app Payload/
           zip -qry TessyTV.ipa Payload
 
+      - name: Controllo versione nell'IPA
+        id: plist
+        run: |
+          PLIST=build/Release-iphoneos/TessyTV.app/Info.plist
+          SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+          echo "Info.plist: $SHORT ($BUILD)"
+          if [ "$SHORT" != "${{ steps.ver.outputs.version }}" ] || [ "$BUILD" != "${{ steps.ver.outputs.build }}" ]; then
+            echo "::error::La versione nell'IPA ($SHORT / $BUILD) non corrisponde a quella attesa"
+            exit 1
+          fi
+
       - name: Upload TessyTV.ipa
         uses: actions/upload-artifact@v4
         with:
           name: TessyTV-iOS-IPA
           path: TessyTV.ipa
 
+      - name: Pubblica Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.version }}"
+          git log -1 --pretty=%B > notes.txt
+          gh release create "$TAG" TessyTV.ipa \
+            --title "TessyTV ${{ steps.ver.outputs.version }}" \
+            --notes-file notes.txt
 
-
+      - name: Aggiorna sorgente AltStore / SideStore
+        run: |
+          VERSION="${{ steps.ver.outputs.version }}"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/TessyTV.ipa"
+          SIZE=$(stat -f%z TessyTV.ipa)
+          NOTES=$(git log -1 --pretty=%s)
+          python3 scripts/update_altstore_source.py "$VERSION" "${{ steps.ver.outputs.build }}" "$URL" "$SIZE" "$NOTES"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore/source.json
+          git commit -m "Sorgente AltStore: TessyTV ${VERSION} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
