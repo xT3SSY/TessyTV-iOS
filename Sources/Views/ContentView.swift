@@ -535,6 +535,9 @@ struct ContentView: View {
     @State private var showDownloads: Bool = false
     @State private var expandedGroup: String?
     @State private var downloadBannerText: String?
+    @State private var showFirstRunGuide: Bool = false
+
+    private let firstRunDoneKey = "tessytv_first_run_done"
 
     var body: some View {
         ZStack {
@@ -880,11 +883,42 @@ struct ContentView: View {
                 }
                 .ignoresSafeArea(.keyboard, edges: .bottom)
             }
+
+            // Guida al primo avvio: fumetto con freccia verso la scheda Settings
+            if showFirstRunGuide && !isFullScreen && selectedTab != .settings {
+                FirstRunGuideOverlay {
+                    dismissFirstRunGuide()
+                }
+                .transition(.opacity)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
         }
         .sheet(isPresented: $showDownloads) {
             DownloadsSheetView()
                 .environmentObject(downloader)
         }
+        .onAppear {
+            guard !UserDefaults.standard.bool(forKey: firstRunDoneKey) else { return }
+            let savedUrl = UserDefaults.standard.string(forKey: "tessytv_saved_m3u_url") ?? ""
+            if !savedUrl.isEmpty || store.hasAnyChannels() {
+                // C'è già una lista: la guida non serve
+                UserDefaults.standard.set(true, forKey: firstRunDoneKey)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                withAnimation(.easeOut(duration: 0.3)) { showFirstRunGuide = true }
+            }
+        }
+        .onChange(of: selectedTab) { newTab in
+            if newTab == .settings && showFirstRunGuide {
+                dismissFirstRunGuide()
+            }
+        }
+    }
+
+    private func dismissFirstRunGuide() {
+        UserDefaults.standard.set(true, forKey: firstRunDoneKey)
+        withAnimation(.easeOut(duration: 0.25)) { showFirstRunGuide = false }
     }
 
     private func epgTime(_ ts: TimeInterval) -> String {
@@ -900,7 +934,11 @@ struct ContentView: View {
                 playerCtrl.play(item: item)
                 store.statusText = "Riproduzione: \(item.title)"
             } label: {
-                HStack {
+                HStack(spacing: 10) {
+                    // Logo del canale (solo Live)
+                    if item.kind == .live {
+                        ChannelLogoView(urlString: item.logo, title: item.title)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title)
                             .font(.subheadline)
@@ -916,7 +954,7 @@ struct ContentView: View {
                     }
                     Spacer()
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, item.kind == .live ? 5 : 6)
                 .padding(.horizontal, 8)
             }
 

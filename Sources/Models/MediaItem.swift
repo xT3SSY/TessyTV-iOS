@@ -50,6 +50,7 @@ struct MediaItem: Identifiable, Hashable {
     let title: String
     let url: String
     let kind: MediaKind
+    var logo: String = ""
 }
 
 struct DownloadTaskItem: Identifiable {

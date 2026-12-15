@@ -46,6 +46,10 @@ final class CatalogStore: ObservableObject {
             """
             sqlite3_exec(db, createSQL, nil, nil, nil)
             sqlite3_exec(db, "ALTER TABLE channels ADD COLUMN manual_lock INTEGER DEFAULT 0;", nil, nil, nil)
+            // Loghi canali: se la colonna viene appena aggiunta, forza la risincronizzazione per riempirla
+            if sqlite3_exec(db, "ALTER TABLE channels ADD COLUMN logo TEXT DEFAULT '';", nil, nil, nil) == SQLITE_OK {
+                UserDefaults.standard.removeObject(forKey: lastSyncKey)
+            }
         }
     }
 
@@ -140,6 +144,17 @@ final class CatalogStore: ObservableObject {
         sqlite3_exec(db, "DELETE FROM channels WHERE grp = '\(safeGrp)';", nil, nil, nil)
         refreshCountAndGroups()
         statusText = "Rimossa categoria '\(groupName)'."
+    }
+
+    /// True se nel database c'è almeno un elemento (qualsiasi categoria).
+    func hasAnyChannels() -> Bool {
+        var stmt: OpaquePointer?
+        var found = false
+        if sqlite3_prepare_v2(db, "SELECT 1 FROM channels LIMIT 1;", -1, &stmt, nil) == SQLITE_OK {
+            found = sqlite3_step(stmt) == SQLITE_ROW
+        }
+        sqlite3_finalize(stmt)
+        return found
     }
 
     func clearCatalog() {
@@ -239,15 +254,23 @@ final class CatalogStore: ObservableObject {
         sqlite3_exec(localDB, "DELETE FROM channels;", nil, nil, nil)
 
         var insertStmt: OpaquePointer?
-        sqlite3_prepare_v2(localDB, "INSERT INTO channels (grp, title, url, kind, manual_lock) VALUES (?, ?, ?, ?, 0);", -1, &insertStmt, nil)
+        sqlite3_prepare_v2(localDB, "INSERT INTO channels (grp, title, url, kind, manual_lock, logo) VALUES (?, ?, ?, ?, 0, ?);", -1, &insertStmt, nil)
 
         var currentGroup = "Generale"
         var currentTitle = ""
+        var currentLogo = ""
         var count = 0
 
         content.enumerateLines { line, _ in
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.hasPrefix("#EXTINF:") {
+                currentLogo = ""
+                if let logoRange = trimmed.range(of: "tvg-logo=\"") {
+                    let rest = trimmed[logoRange.upperBound...]
+                    if let endQuote = rest.firstIndex(of: "\"") {
+                        currentLogo = String(rest[..<endQuote]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
                 if let grpRange = trimmed.range(of: "group-title=\"") {
                     let rest = trimmed[grpRange.upperBound...]
                     if let endQuote = rest.firstIndex(of: "\"") {
@@ -293,6 +316,7 @@ final class CatalogStore: ObservableObject {
                 sqlite3_bind_text(insertStmt, 2, (currentTitle as NSString).utf8String, -1, nil)
                 sqlite3_bind_text(insertStmt, 3, (trimmed as NSString).utf8String, -1, nil)
                 sqlite3_bind_text(insertStmt, 4, (kind as NSString).utf8String, -1, nil)
+                sqlite3_bind_text(insertStmt, 5, (currentLogo as NSString).utf8String, -1, nil)
                 if sqlite3_step(insertStmt) == SQLITE_DONE {
                     count += 1
                 }
@@ -310,7 +334,7 @@ final class CatalogStore: ObservableObject {
         guard sqlite3_open(dbPath, &localDB) == SQLITE_OK else { return [] }
         defer { sqlite3_close(localDB) }
 
-        var sql = "SELECT id, grp, title, url, kind FROM channels WHERE 1=1"
+        var sql = "SELECT id, grp, title, url, kind, logo FROM channels WHERE 1=1"
         if category != .all {
             sql += " AND kind = '\(category.rawValue)'"
         }
@@ -329,7 +353,8 @@ final class CatalogStore: ObservableObject {
                 let title = String(cString: sqlite3_column_text(stmt, 2))
                 let url = String(cString: sqlite3_column_text(stmt, 3))
                 let kindStr = String(cString: sqlite3_column_text(stmt, 4))
-                results.append(MediaItem(id: id, group: grp, title: title, url: url, kind: MediaKind(rawValue: kindStr) ?? .live))
+                let logo = sqlite3_column_text(stmt, 5).map { String(cString: $0) } ?? ""
+                results.append(MediaItem(id: id, group: grp, title: title, url: url, kind: MediaKind(rawValue: kindStr) ?? .live, logo: logo))
             }
         }
         sqlite3_finalize(stmt)
@@ -342,7 +367,7 @@ final class CatalogStore: ObservableObject {
         defer { sqlite3_close(localDB) }
 
         let safeGrp = group.replacingOccurrences(of: "'", with: "''")
-        var sql = "SELECT id, grp, title, url, kind FROM channels WHERE grp = '\(safeGrp)'"
+        var sql = "SELECT id, grp, title, url, kind, logo FROM channels WHERE grp = '\(safeGrp)'"
         if category != .all {
             sql += " AND kind = '\(category.rawValue)'"
         }
@@ -357,7 +382,8 @@ final class CatalogStore: ObservableObject {
                 let title = String(cString: sqlite3_column_text(stmt, 2))
                 let url = String(cString: sqlite3_column_text(stmt, 3))
                 let kindStr = String(cString: sqlite3_column_text(stmt, 4))
-                results.append(MediaItem(id: id, group: grp, title: title, url: url, kind: MediaKind(rawValue: kindStr) ?? .live))
+                let logo = sqlite3_column_text(stmt, 5).map { String(cString: $0) } ?? ""
+                results.append(MediaItem(id: id, group: grp, title: title, url: url, kind: MediaKind(rawValue: kindStr) ?? .live, logo: logo))
             }
         }
         sqlite3_finalize(stmt)
