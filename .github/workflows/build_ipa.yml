@@ -28,7 +28,7 @@ jobs:
       - name: Versione
         id: ver
         run: |
-          BASE=$(grep 'MARKETING_VERSION' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          BASE=$(grep -E '^\s*MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
           echo "version=${BASE}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "Versione: ${BASE}.${GITHUB_RUN_NUMBER} (build ${GITHUB_RUN_NUMBER})"
