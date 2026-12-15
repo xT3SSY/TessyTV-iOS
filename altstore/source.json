@@ -1,0 +1,37 @@
+{
+  "name": "TessyTV",
+  "identifier": "com.mattia.tessytv.source",
+  "subtitle": "Lettore IPTV per iPhone",
+  "description": "Sorgente ufficiale di TessyTV per AltStore e SideStore: canali Live, film e serie dalla tua lista M3U.",
+  "iconURL": "https://raw.githubusercontent.com/xT3SSY/TessyTV-iOS/main/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/xT3SSY/TessyTV-iOS",
+  "tintColor": "#3DAEE9",
+  "apps": [
+    {
+      "name": "TessyTV",
+      "bundleIdentifier": "com.mattia.tessytv.ios",
+      "developerName": "xT3SSY",
+      "subtitle": "Canali Live, film e serie dalla tua lista M3U",
+      "localizedDescription": "TessyTV riproduce la tua lista IPTV (link M3U): canali Live con loghi e guida TV (EPG), film e serie TV, download per la visione offline e player con controlli Liquid Glass.\n\nTessyTV non fornisce canali né contenuti: riproduce solo le liste inserite dall'utente.",
+      "iconURL": "https://raw.githubusercontent.com/xT3SSY/TessyTV-iOS/main/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#3DAEE9",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "1.2.22",
+          "buildVersion": "22",
+          "date": "2026-12-15T17:08:17Z",
+          "localizedDescription": "Workflow: legge MARKETING_VERSION solo dalle impostazioni di build",
+          "downloadURL": "https://github.com/xT3SSY/TessyTV-iOS/releases/download/v1.2.22/TessyTV.ipa",
+          "size": 47111894,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
