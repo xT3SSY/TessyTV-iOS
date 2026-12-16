@@ -18,6 +18,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.2.23",
+          "buildVersion": "23",
+          "date": "2026-12-16T15:53:08Z",
+          "localizedDescription": "Icona iOS: gradiente blu e badge iOS",
+          "downloadURL": "https://github.com/xT3SSY/TessyTV-iOS/releases/download/v1.2.23/TessyTV.ipa",
+          "size": 46806983,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.2.22",
           "buildVersion": "22",
           "date": "2026-12-15T17:08:17Z",
