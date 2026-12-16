@@ -11,6 +11,8 @@ on:
     branches: [ main ]
     paths-ignore:
       - 'altstore/**'
+      - 'README.md'
+      - 'assets/**'
 
 permissions:
   contents: write
