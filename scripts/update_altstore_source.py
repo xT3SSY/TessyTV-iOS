@@ -18,7 +18,7 @@ MAX_VERSIONS = 15
 
 def base_source() -> dict:
     return {
-        "name": "TessyTV",
+        "name": "TessySource",
         "identifier": "com.mattia.tessytv.source",
         "subtitle": "Lettore IPTV per iPhone",
         "description": "Sorgente ufficiale di TessyTV per AltStore e SideStore: canali Live, film e serie dalla tua lista M3U.",

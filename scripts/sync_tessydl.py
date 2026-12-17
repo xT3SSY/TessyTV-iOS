@@ -85,6 +85,7 @@ def main() -> None:
             break
     else:
         apps.append(entry)
+    source["name"] = "TessySource"
     source["subtitle"] = "Le app di Tessy per iPhone"
     source["description"] = "Sorgente di TessyTV e TessyDL per AltStore e SideStore."
 
