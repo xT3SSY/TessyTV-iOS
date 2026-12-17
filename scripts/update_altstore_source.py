@@ -22,7 +22,7 @@ def base_source() -> dict:
         "identifier": "com.mattia.tessytv.source",
         "subtitle": "Lettore IPTV per iPhone",
         "description": "Sorgente ufficiale di TessyTV per AltStore e SideStore: canali Live, film e serie dalla tua lista M3U.",
-        "iconURL": ICON_URL,
+        "iconURL": f"{REPO_RAW}/altstore/icon.png",
         "website": "https://github.com/xT3SSY/TessyTV-iOS",
         "tintColor": "#3DAEE9",
         "apps": [

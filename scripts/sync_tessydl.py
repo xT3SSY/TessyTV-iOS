@@ -86,6 +86,7 @@ def main() -> None:
     else:
         apps.append(entry)
     source["name"] = "TessySource"
+    source["iconURL"] = "https://raw.githubusercontent.com/xT3SSY/TessyTV-iOS/main/altstore/icon.png"
     source["subtitle"] = "Le app di Tessy per iPhone"
     source["description"] = "Sorgente di TessyTV e TessyDL per AltStore e SideStore."
 

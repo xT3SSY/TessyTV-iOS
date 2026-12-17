@@ -3,7 +3,7 @@
   "identifier": "com.mattia.tessytv.source",
   "subtitle": "Le app di Tessy per iPhone",
   "description": "Sorgente di TessyTV e TessyDL per AltStore e SideStore.",
-  "iconURL": "https://raw.githubusercontent.com/xT3SSY/TessyTV-iOS/main/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "iconURL": "https://raw.githubusercontent.com/xT3SSY/TessyTV-iOS/main/altstore/icon.png",
   "website": "https://github.com/xT3SSY/TessyTV-iOS",
   "tintColor": "#3DAEE9",
   "apps": [
