@@ -52,6 +52,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.6.17",
+          "buildVersion": "17",
+          "date": "2026-12-22T20:24:17Z",
+          "localizedDescription": "Video VP9/AV1: conversione in H.264 direttamente sull'iPhone (storie Instagram che si aprivano solo con l'audio)",
+          "downloadURL": "https://github.com/xT3SSY/TessyDownloader-iOS/releases/download/v1.6.17/TessyDownloader.ipa",
+          "size": 15748172,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.6.16",
           "buildVersion": "16",
           "date": "2026-12-22T20:01:23Z",
