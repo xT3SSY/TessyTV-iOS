@@ -52,6 +52,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.6.15",
+          "buildVersion": "15",
+          "date": "2026-12-22T19:29:58Z",
+          "localizedDescription": "Instagram: riconosce la sessione rifiutata e protegge i cookie tra un tentativo e l'altro",
+          "downloadURL": "https://github.com/xT3SSY/TessyDownloader-iOS/releases/download/v1.6.15/TessyDownloader.ipa",
+          "size": 15716243,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.6.14",
           "buildVersion": "14",
           "date": "2026-12-16T16:04:39Z",
