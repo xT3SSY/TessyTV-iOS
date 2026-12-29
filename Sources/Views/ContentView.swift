@@ -6,7 +6,7 @@ import MobileVLCKit
 
 // Controller unificato: usa AVPlayerViewController nativo iOS (Liquid Glass ufficiale) quando compatibile
 // e MobileVLCKit per i flussi Live MPEG-TS (.ts) grezzi con HUD Liquid Glass completo
-final class HybridPlayerController: ObservableObject {
+final class HybridPlayerController: NSObject, ObservableObject {
     let vlcPlayer = VLCMediaPlayer()
     @Published var avPlayer: AVPlayer?
     @Published var useNativeAVPlayer: Bool = false
@@ -24,10 +24,31 @@ final class HybridPlayerController: ObservableObject {
     @Published var currentSubIndex: Int32 = -1
     @Published var isAspectFilled: Bool = false
 
+    // Picture in Picture (logica in PictureInPicture.swift)
+    @Published var isPiPActive: Bool = false
+    @Published var isPiPStarting: Bool = false
+    @Published var pipMessage: String?
+    @Published var currentMediaItem: MediaItem?
+    let playerLayer = AVPlayerLayer()
+    var pipController: AVPictureInPictureController?
+    var systemPiPController: AVPlayerViewController?
+    var isInlinePiPActive: Bool = false
+    var suppressPiPRestore: Bool = false
+    var resumeVLCOnForeground: Bool = false
+    weak var inlineHost: AnyObject?
+    /// Ripristina l'interfaccia uscendo dal PiP; il parametro indica se tornare a schermo intero
+    var onRestoreFromPiP: ((Bool) -> Void)?
+    /// Cambia a ogni avvio/arresto: annulla le attese rimaste in sospeso
+    private(set) var playbackSession: Int = 0
+
     private var timer: Timer?
 
-    init() {
+    override init() {
+        super.init()
         startTelemetryTimer()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
 
     deinit {
@@ -95,7 +116,15 @@ final class HybridPlayerController: ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
 
-        stopAll()
+        let low = cleaned.lowercased()
+        // Usa AVPlayer nativo (con UI Liquid Glass di sistema iOS 27) per HLS (.m3u8) e file MP4/MOV nativi
+        let supportsNativeAV = low.contains(".m3u8") || low.hasSuffix(".mp4") || low.hasSuffix(".mov") || low.hasSuffix(".m4v")
+
+        // Con il PiP aperto il nuovo canale continua nella stessa finestrella, se il formato lo permette
+        let pipURL: URL? = (isPiPActive && avPlayer != nil) ? (supportsNativeAV ? rawURL : Self.hlsURL(forLive: cleaned)) : nil
+        if pipURL == nil { stopAll() }
+
+        currentMediaItem = item
         currentTitle = item.title
         isLiveStream = (item.kind == .live)
         currentTimeSec = 0
@@ -103,36 +132,54 @@ final class HybridPlayerController: ObservableObject {
         audioTracks = []
         subtitleTracks = []
 
-        let low = cleaned.lowercased()
-        // Usa AVPlayer nativo (con UI Liquid Glass di sistema iOS 27) per HLS (.m3u8) e file MP4/MOV nativi
-        let supportsNativeAV = low.contains(".m3u8") || low.hasSuffix(".mp4") || low.hasSuffix(".mov") || low.hasSuffix(".m4v")
+        if let pipURL = pipURL {
+            startNative(url: pipURL)
+            if !supportsNativeAV {
+                monitorNativePlayback(startPiP: false, timeout: 15, vlcFallback: item)
+            }
+        } else if supportsNativeAV {
+            startNative(url: rawURL)
+        } else {
+            startVLC(url: rawURL)
+        }
+    }
 
-        if supportsNativeAV {
-            useNativeAVPlayer = true
-            let headers = ["User-Agent": "VLC/3.0.20 LibVLC/3.0.20"]
-            let asset = AVURLAsset(url: rawURL, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-            let pItem = AVPlayerItem(asset: asset)
+    func startNative(url: URL) {
+        playbackSession += 1
+        useNativeAVPlayer = true
+        let headers = ["User-Agent": "VLC/3.0.20 LibVLC/3.0.20"]
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let pItem = AVPlayerItem(asset: asset)
+        if let player = avPlayer {
+            // PiP attivo: stesso player, cambia solo il contenuto
+            player.replaceCurrentItem(with: pItem)
+            player.play()
+        } else {
             let player = AVPlayer(playerItem: pItem)
             player.allowsExternalPlayback = true
-            self.avPlayer = player
+            avPlayer = player
             player.play()
-            isPlaying = true
-        } else {
-            // Per flussi Live MPEG-TS (.ts) o MKV/AVI usa MobileVLCKit con HUD Liquid Glass iOS 27
-            useNativeAVPlayer = false
-            let media = VLCMedia(url: rawURL)
-            media.addOptions([
-                "network-caching": 1500,
-                "live-caching": 1500,
-                "clock-jitter": 0,
-                "clock-synchro": 0,
-                "http-user-agent": "VLC/3.0.20 LibVLC/3.0.20",
-                "http-reconnect": true
-            ])
-            vlcPlayer.media = media
-            vlcPlayer.play()
-            isPlaying = true
         }
+        updateInlineLayer()
+        isPlaying = true
+    }
+
+    // Per flussi Live MPEG-TS (.ts) o MKV/AVI usa MobileVLCKit con HUD Liquid Glass iOS 27
+    func startVLC(url: URL) {
+        playbackSession += 1
+        useNativeAVPlayer = false
+        let media = VLCMedia(url: url)
+        media.addOptions([
+            "network-caching": 1500,
+            "live-caching": 1500,
+            "clock-jitter": 0,
+            "clock-synchro": 0,
+            "http-user-agent": "VLC/3.0.20 LibVLC/3.0.20",
+            "http-reconnect": true
+        ])
+        vlcPlayer.media = media
+        vlcPlayer.play()
+        isPlaying = true
     }
 
     func togglePlayPause() {
@@ -201,8 +248,14 @@ final class HybridPlayerController: ObservableObject {
     }
 
     func stopAll() {
+        playbackSession += 1
+        isPiPStarting = false
+        resumeVLCOnForeground = false
+        currentMediaItem = nil
+        stopPiP()
         avPlayer?.pause()
         avPlayer = nil
+        updateInlineLayer()
         vlcPlayer.stop()
         isPlaying = false
     }
@@ -210,14 +263,20 @@ final class HybridPlayerController: ObservableObject {
 
 // Wrapper ufficiale AVPlayerViewController di iOS (rende il player nativo iOS 27 con Liquid Glass, AirPlay, PiP e X di sistema)
 struct NativeIOSPlayerView: UIViewControllerRepresentable {
+    let controller: HybridPlayerController
     let player: AVPlayer
-    let showsPlaybackControls: Bool
-    var onDismissFullscreen: (() -> Void)? = nil
+
+    func makeCoordinator() -> HybridPlayerController { controller }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
+        // Ritorno dal PiP: riusa lo stesso controller che lo aveva avviato
+        if let active = controller.systemPiPController, active.player === player {
+            return active
+        }
         let vc = AVPlayerViewController()
         vc.player = player
-        vc.showsPlaybackControls = showsPlaybackControls
+        vc.delegate = controller
+        vc.showsPlaybackControls = true
         vc.allowsPictureInPicturePlayback = true
         vc.canStartPictureInPictureAutomaticallyFromInline = true
         vc.videoGravity = .resizeAspect
@@ -229,7 +288,13 @@ struct NativeIOSPlayerView: UIViewControllerRepresentable {
         if uiViewController.player !== player {
             uiViewController.player = player
         }
-        uiViewController.showsPlaybackControls = showsPlaybackControls
+    }
+
+    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: HybridPlayerController) {
+        // Restituisce il player alla finestra, a meno che il PiP non sia ancora in corso
+        if coordinator.systemPiPController !== uiViewController {
+            uiViewController.player = nil
+        }
     }
 }
 
@@ -255,6 +320,7 @@ struct VLCVideoSurface: UIViewRepresentable {
 struct LiquidGlassFullscreenHUD: View {
     @ObservedObject var controller: HybridPlayerController
     let onClose: () -> Void
+    let onPiP: () -> Void
     @State private var showControls: Bool = true
     @State private var hideTask: Task<Void, Never>?
 
@@ -358,6 +424,24 @@ struct LiquidGlassFullscreenHUD: View {
                                             .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.9))
                                     )
                             }
+                        }
+
+                        if controller.canUsePiP {
+                            Button {
+                                onPiP()
+                            } label: {
+                                PiPIcon(controller: controller)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(
+                                        Circle()
+                                            .fill(.ultraThinMaterial)
+                                            .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.9))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Picture in Picture")
                         }
 
                         // Pulsante Adatta / Riempi schermo
@@ -640,9 +724,13 @@ struct ContentView: View {
 
                         if currentItem != nil {
                             if playerCtrl.useNativeAVPlayer, let av = playerCtrl.avPlayer {
-                                NativeIOSPlayerView(player: av, showsPlaybackControls: isFullScreen)
-                                    .clipShape(RoundedRectangle(cornerRadius: isFullScreen ? 0 : 15, style: .continuous))
-                                    .ignoresSafeArea(isFullScreen ? .all : [], edges: .all)
+                                if isFullScreen {
+                                    NativeIOSPlayerView(controller: playerCtrl, player: av)
+                                        .ignoresSafeArea(.all, edges: .all)
+                                } else {
+                                    InlinePlayerSurface(controller: playerCtrl)
+                                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                }
                             } else {
                                 VLCVideoSurface(player: playerCtrl.vlcPlayer)
                                     .clipShape(RoundedRectangle(cornerRadius: isFullScreen ? 0 : 15, style: .continuous))
@@ -689,11 +777,15 @@ struct ContentView: View {
                                     Spacer()
                                 }
                             } else {
-                                LiquidGlassFullscreenHUD(controller: playerCtrl) {
-                                    withAnimation(.easeInOut(duration: 0.22)) {
-                                        isFullScreen = false
+                                LiquidGlassFullscreenHUD(
+                                    controller: playerCtrl,
+                                    onClose: { closeFullScreen() },
+                                    onPiP: {
+                                        // Il PiP parte dalla superficie in finestra
+                                        closeFullScreen()
+                                        playerCtrl.togglePiP()
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -748,10 +840,18 @@ struct ContentView: View {
                                 .buttonStyle(LiquidGlassPillButtonStyle())
                             }
 
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.22)) {
-                                    isFullScreen = true
+                            if currentItem != nil {
+                                Button {
+                                    playerCtrl.togglePiP()
+                                } label: {
+                                    PiPIcon(controller: playerCtrl)
                                 }
+                                .buttonStyle(LiquidGlassPillButtonStyle())
+                                .accessibilityLabel("Picture in Picture")
+                            }
+
+                            Button {
+                                enterFullScreen()
                             } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                             }
@@ -893,6 +993,8 @@ struct ContentView: View {
                 .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
+        .modifier(PiPMessageAlert(controller: playerCtrl))
+        .onAppear { configurePiPRestore() }
         .sheet(isPresented: $showDownloads) {
             DownloadsSheetView()
                 .environmentObject(downloader)
@@ -912,6 +1014,26 @@ struct ContentView: View {
         .onChange(of: selectedTab) { newTab in
             if newTab == .settings && showFirstRunGuide {
                 dismissFirstRunGuide()
+            }
+        }
+    }
+
+    private func enterFullScreen() {
+        if playerCtrl.isInlinePiPActive { playerCtrl.stopPiP() }
+        withAnimation(.easeInOut(duration: 0.22)) { isFullScreen = true }
+    }
+
+    private func closeFullScreen() {
+        withAnimation(.easeInOut(duration: 0.22)) { isFullScreen = false }
+    }
+
+    // Uscendo dal PiP con "torna all'app" ripresenta il video da dove era partito
+    private func configurePiPRestore() {
+        playerCtrl.onRestoreFromPiP = { fullScreen in
+            if fullScreen {
+                isFullScreen = true
+            } else if selectedTab == .settings {
+                selectedTab = .home
             }
         }
     }

@@ -27,7 +27,8 @@
 - 🖼️ **Loghi dei canali** nella lista dei canali Live
 - 🗓️ **Guida TV (EPG)**: sotto ogni canale vedi il programma in onda; tenendo premuto, orari e programma successivo
 - ⬇️ **Download** di film ed episodi per la visione offline
-- ▶️ **Player nativo iOS** con Picture in Picture e AirPlay, e VLC per i formati non supportati
+- ▶️ **Player nativo iOS** con AirPlay, e VLC per i formati non supportati
+- 🪟 **Picture in Picture** per HLS, MP4 e canali Live Xtream (se il provider offre anche l'HLS); non disponibile per MKV e AVI
 - 🔄 **Lista sempre aggiornata**: il link M3U viene risincronizzato automaticamente ogni giorno
 - 🚀 **Aggiornamenti** automatici tramite AltStore o SideStore
 
